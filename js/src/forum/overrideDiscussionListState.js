@@ -39,6 +39,11 @@ export default function () {
 
     this.isRefreshing = true;
 
+    // Clear LRU cache on explicit refresh
+    if (app.cache && app.cache.pagination) {
+      app.cache.pagination.clear();
+    }
+
     this.clear();
 
     this.location = { page };
@@ -71,7 +76,30 @@ export default function () {
       return Promise.resolve(preloadedDiscussions);
     }
 
-    if (!this.isRefreshing && this.options.cacheDiscussions) {
+    // Use LRU cache for pagination mode
+    if (!this.isRefreshing && this.options.cacheDiscussions && this.usePaginationMode) {
+      // Create cache key from page and request parameters
+      const cacheKey = JSON.stringify({
+        page,
+        include: reqParams['include'],
+        filter: reqParams['filter'],
+        sort: reqParams['sort']
+      });
+
+      // Check if page exists in LRU cache
+      if (app.cache && app.cache.pagination && app.cache.pagination.has(cacheKey)) {
+        const cachedData = app.cache.pagination.get(cacheKey);
+        
+        // for `walsgit/flarum-discussion-cards`
+        // if resolve at first, the card items would not redraw at `cache mode`.
+        this.initialLoading = true;
+        m.redraw();
+        return new Promise((resolve) => setTimeout(() => resolve(cachedData), 50));
+      }
+    }
+
+    // Fallback to old cache mechanism for non-pagination mode
+    if (!this.isRefreshing && this.options.cacheDiscussions && !this.usePaginationMode) {
       if (
         JSON.stringify(reqParams['include']) !== JSON.stringify(this.lastRequestParams['include']) ||
         JSON.stringify(reqParams['filter']) !== JSON.stringify(this.lastRequestParams['filter.q']) ||
@@ -116,7 +144,23 @@ export default function () {
       include,
     };
 
-    return app.store.find(this.type, params);
+    return app.store.find(this.type, params).then((results) => {
+      // Store results in LRU cache for pagination mode
+      if (this.options.cacheDiscussions && this.usePaginationMode) {
+        const cacheKey = JSON.stringify({
+          page,
+          include: reqParams['include'],
+          filter: reqParams['filter'],
+          sort: reqParams['sort']
+        });
+        
+        if (app.cache && app.cache.pagination) {
+          app.cache.pagination.set(cacheKey, results);
+        }
+      }
+      
+      return results;
+    });
   });
 
 
@@ -335,6 +379,12 @@ export default function () {
     this.lastTotalDiscussionCount = 0;
     this.lastTotalPages = 0;
     this.totalDiscussionCount = Stream(0);
+    
+    // Clear LRU cache when discussion list is cleared
+    if (app.cache && app.cache.pagination) {
+      app.cache.pagination.clear();
+    }
+    
     return original();
   });
 }

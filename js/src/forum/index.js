@@ -7,9 +7,14 @@ import DiscussionControls from 'flarum/forum/utils/DiscussionControls';
 import addUserPreference from './addUserPreference';
 import overrideDiscussionListState from './overrideDiscussionListState';
 import overrideDiscussionList from './overrideDiscussionList';
+import LRUCache from './utils/LRUCache';
 
 
 app.initializers.add('foskym/flarum-pagination', () => {
+  // Initialize LRU cache with a limit of 20 pages
+  app.cache = app.cache || {};
+  app.cache.pagination = new LRUCache(20);
+
   addUserPreference();
   overrideDiscussionListState();
   overrideDiscussionList();
@@ -20,6 +25,10 @@ app.initializers.add('foskym/flarum-pagination', () => {
     }
 
     if (app.discussions) {
+      // Clear LRU cache on delete action
+      if (app.cache && app.cache.pagination) {
+        app.cache.pagination.clear();
+      }
       let page = app.discussions.location.page;
       app.discussions.refresh(page);
     }
@@ -31,6 +40,10 @@ app.initializers.add('foskym/flarum-pagination', () => {
     }
 
     if (app.discussions) {
+      // Clear LRU cache on new discussion submission
+      if (app.cache && app.cache.pagination) {
+        app.cache.pagination.clear();
+      }
       // let page = app.discussions.location.page;
       app.discussions.refresh();
     }
