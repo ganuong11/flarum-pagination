@@ -16,11 +16,6 @@ export default function () {
       rightEdges: 5,
     };
     this.usePaginationMode = determineMode();
-    this.lastTotalDiscussionCount = 0;
-    this.lastTotalPages = 0;
-    this.lastDiscussions = [];
-    this.lastLoadedPage = {};
-    this.lastRequestParams = {};
 
     this.optionInitialized = true;
   };
@@ -62,63 +57,43 @@ export default function () {
   override(DiscussionListState.prototype, 'loadPage', function (original, page = 1) {
     const reqParams = this.requestParams();
     if (!this.optionInitialized) this.initOptions();
-    if (!this.lastRequestParams['include']) {
-      this.lastRequestParams = reqParams;
-    }
+    // Create cache key from page and request parameters
+    const cacheKey = JSON.stringify({
+      page,
+      include: reqParams['include'],
+      filter: reqParams['filter'],
+      sort: reqParams['sort']
+    });
 
     const preloadedDiscussions = app.preloadedApiDocument();
     if (preloadedDiscussions) {
       this.initialLoading = false;
       this.isRefreshing = false;
       this.totalDiscussionCount = Stream(preloadedDiscussions.payload.jsonapi.totalResultsCount);
-      this.lastTotalDiscussionCount = this.totalDiscussionCount();
+
+      // Cache preloaded discussions in LRU cache
+      if (this.options.cacheDiscussions) {
+        if (app.cache && app.cache.pagination) {
+          app.cache.pagination.set(cacheKey, preloadedDiscussions);
+        }
+      }
 
       return Promise.resolve(preloadedDiscussions);
     }
 
-    // Use LRU cache for pagination mode
-    if (!this.isRefreshing && this.options.cacheDiscussions && this.usePaginationMode) {
-      // Create cache key from page and request parameters
-      const cacheKey = JSON.stringify({
-        page,
-        include: reqParams['include'],
-        filter: reqParams['filter'],
-        sort: reqParams['sort']
-      });
+    // Use LRU cache when caching is enabled (for both pagination and LoadMore modes)
+    if (!this.isRefreshing && this.options.cacheDiscussions) {
+
 
       // Check if page exists in LRU cache
       if (app.cache && app.cache.pagination && app.cache.pagination.has(cacheKey)) {
         const cachedData = app.cache.pagination.get(cacheKey);
-        
+
         // for `walsgit/flarum-discussion-cards`
         // if resolve at first, the card items would not redraw at `cache mode`.
         this.initialLoading = true;
         m.redraw();
         return new Promise((resolve) => setTimeout(() => resolve(cachedData), 50));
-      }
-    }
-
-    // Fallback to old cache mechanism for non-pagination mode
-    if (!this.isRefreshing && this.options.cacheDiscussions && !this.usePaginationMode) {
-      if (
-        JSON.stringify(reqParams['include']) !== JSON.stringify(this.lastRequestParams['include']) ||
-        JSON.stringify(reqParams['filter']) !== JSON.stringify(this.lastRequestParams['filter.q']) ||
-        reqParams['sort'] !== this.lastRequestParams['sort']
-      ) {
-        if (this.lastLoadedPage[page]) {
-          let start = this.options.perPage * (page - 1);
-          let end = this.options.perPage * page;
-          let results = this.lastDiscussions.slice(start, end);
-          results.payload = { jsonapi: { totalResultsCount: this.totalDiscussionCount() } };
-
-          // for `walsgit/flarum-discussion-cards`
-          // if resolve at first, the card items would not redraw at `cache mode`.
-          this.initialLoading = true;
-          m.redraw();
-          return new Promise((resolve) => setTimeout(() => resolve(results), 50));
-
-          return Promise.resolve(results);
-        }
       }
     }
 
@@ -145,27 +120,27 @@ export default function () {
     };
 
     return app.store.find(this.type, params).then((results) => {
-      // Store results in LRU cache for pagination mode
-      if (this.options.cacheDiscussions && this.usePaginationMode) {
+      // Store results in LRU cache for both pagination and LoadMore modes
+      if (this.options.cacheDiscussions) {
         const cacheKey = JSON.stringify({
           page,
           include: reqParams['include'],
           filter: reqParams['filter'],
           sort: reqParams['sort']
         });
-        
+
         if (app.cache && app.cache.pagination) {
           app.cache.pagination.set(cacheKey, results);
         }
       }
-      
+
       return results;
     });
   });
 
 
   // for `walsgit-discussion-cards`, might cause other extensions error?
-  override(DiscussionListState.prototype, 'getAllItems', function(original) {
+  override(DiscussionListState.prototype, 'getAllItems', function (original) {
     if (!'walsgit-discussion-cards' in flarum.extensions) return original();
 
     return this.extraDiscussions.concat(
@@ -176,7 +151,7 @@ export default function () {
   })
 
   // for `walsgit-discussion-cards`, might cause other extensions error?
-  override(DiscussionListState.prototype, 'getPages', function(original, getAllPages = false) {
+  override(DiscussionListState.prototype, 'getPages', function (original, getAllPages = false) {
     const allPages = original();
     if (!'walsgit-discussion-cards' in flarum.extensions) return allPages;
 
@@ -217,27 +192,6 @@ export default function () {
     this.location = { page: pageNum };
 
     this.totalDiscussionCount = Stream(results.payload.jsonapi.totalResultsCount);
-
-    if (this.options.cacheDiscussions) {
-      if (
-        (this.lastTotalDiscussionCount != this.totalDiscussionCount() && this.lastTotalDiscussionCount != 0) ||
-        this.lastTotalDiscussionCount === 0 ||
-        this.isRefreshing
-      ) {
-        // need to update the discussion list
-        this.lastTotalDiscussionCount = this.totalDiscussionCount();
-        for (let i = 0; i < this.lastTotalDiscussionCount; i++) {
-          this.lastDiscussions[i] = {};
-        }
-        this.lastLoadedPage = {};
-      } else {
-        // no need to update the discussion list
-        this.lastLoadedPage[pageNum] = page;
-        let start = this.options.perPage * (pageNum - 1);
-        let end = this.options.perPage * pageNum;
-        this.lastDiscussions.splice(start, end - start, ...results);
-      }
-    }
 
     this.getTotalPages = function () {
       return Math.ceil(this.totalDiscussionCount() / this.options.perPage);
@@ -338,53 +292,36 @@ export default function () {
 
   override(DiscussionListState.prototype, 'addDiscussion', function (original, discussion) {
     if (!this.usePaginationMode) {
-      return original();
-    }
-    const index = this.lastDiscussions.indexOf(discussion);
-
-    if (index !== -1) {
-      this.lastDiscussions.splice(index);
-      this.lastDiscussions.unshift(discussion);
-    } else {
-      this.lastDiscussions.unshift(discussion);
-      this.lastTotalDiscussionCount++;
-      this.totalDiscussionCount(this.lastTotalDiscussionCount);
+      return original(discussion);
     }
 
-    m.redraw();
+    // Clear LRU cache when discussion is added
+    if (app.cache && app.cache.pagination) {
+      app.cache.pagination.clear();
+    }
+
+    return original(discussion);
   });
 
   override(DiscussionListState.prototype, 'deleteDiscussion', function (original, discussion) {
     if (!this.usePaginationMode) {
-      return original();
-    }
-    const index = this.lastDiscussions.indexOf(discussion);
-
-    if (index !== -1) {
-      this.lastDiscussions.splice(index);
-      this.lastTotalDiscussionCount--;
-      this.totalDiscussionCount(this.lastTotalDiscussionCount);
+      return original(discussion);
     }
 
-    m.redraw();
+    // Clear LRU cache when discussion is deleted
+    if (app.cache && app.cache.pagination) {
+      app.cache.pagination.clear();
+    }
+
+    return original(discussion);
   });
 
   override(DiscussionListState.prototype, 'clear', function (original) {
-    if (!this.usePaginationMode) {
-      return original();
-    }
-    this.lastDiscussions = [];
-    this.lastLoadedPage = {};
-    this.lastRequestParams = {};
-    this.lastTotalDiscussionCount = 0;
-    this.lastTotalPages = 0;
-    this.totalDiscussionCount = Stream(0);
-    
     // Clear LRU cache when discussion list is cleared
     if (app.cache && app.cache.pagination) {
       app.cache.pagination.clear();
     }
-    
+
     return original();
   });
 }
