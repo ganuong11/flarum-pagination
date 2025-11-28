@@ -54,16 +54,55 @@ export default function () {
       });
   });
 
-  override(DiscussionListState.prototype, 'loadPage', function (original, page = 1) {
-    const reqParams = this.requestParams();
-    if (!this.optionInitialized) this.initOptions();
-    // Create cache key from page and request parameters
-    const cacheKey = JSON.stringify({
+  // Helper function to create cache key
+  DiscussionListState.prototype.createCacheKey = function (page, reqParams) {
+    return JSON.stringify({
       page,
       include: reqParams['include'],
       filter: reqParams['filter'],
       sort: reqParams['sort']
     });
+  };
+
+  // Helper function to preload next page
+  DiscussionListState.prototype.preloadNextPage = function (page, reqParams, results) {
+    if (!this.options.cacheDiscussions || !this.usePaginationMode || !results.payload?.links?.next) {
+      return;
+    }
+
+    const nextPage = page + 1;
+    const nextCacheKey = this.createCacheKey(nextPage, reqParams);
+
+    // Only preload if not already cached
+    if (app.cache && app.cache.pagination && !app.cache.pagination.has(nextCacheKey)) {
+      const include = Array.isArray(reqParams.include) ? reqParams.include.join(',') : reqParams.include;
+      const nextOffset = this.options.perPage * (nextPage - 1);
+      const nextParams = {
+        ...reqParams,
+        page: {
+          ...reqParams.page,
+          offset: nextOffset,
+          limit: this.options.perPage,
+        },
+        include,
+      };
+
+      // Preload in background without blocking
+      app.store.find(this.type, nextParams).then((nextResults) => {
+        if (app.cache && app.cache.pagination) {
+          app.cache.pagination.set(nextCacheKey, nextResults);
+        }
+      }).catch(() => {
+        // Silently ignore preload errors
+      });
+    }
+  };
+
+  override(DiscussionListState.prototype, 'loadPage', function (original, page = 1) {
+    const reqParams = this.requestParams();
+    if (!this.optionInitialized) this.initOptions();
+    
+    const cacheKey = this.createCacheKey(page, reqParams);
 
     const preloadedDiscussions = app.preloadedApiDocument();
     if (preloadedDiscussions) {
@@ -72,10 +111,10 @@ export default function () {
       this.totalDiscussionCount = Stream(preloadedDiscussions.payload.jsonapi.totalResultsCount);
 
       // Cache preloaded discussions in LRU cache
-      if (this.options.cacheDiscussions) {
-        if (app.cache && app.cache.pagination) {
-          app.cache.pagination.set(cacheKey, preloadedDiscussions);
-        }
+      if (this.options.cacheDiscussions && app.cache && app.cache.pagination) {
+        app.cache.pagination.set(cacheKey, preloadedDiscussions);
+        // Preload next page
+        this.preloadNextPage(page, reqParams, preloadedDiscussions);
       }
 
       return Promise.resolve(preloadedDiscussions);
@@ -83,11 +122,12 @@ export default function () {
 
     // Use LRU cache when caching is enabled (for both pagination and LoadMore modes)
     if (!this.isRefreshing && this.options.cacheDiscussions) {
-
-
       // Check if page exists in LRU cache
       if (app.cache && app.cache.pagination && app.cache.pagination.has(cacheKey)) {
         const cachedData = app.cache.pagination.get(cacheKey);
+
+        // Preload next page even when returning cached data
+        this.preloadNextPage(page, reqParams, cachedData);
 
         // for `walsgit/flarum-discussion-cards`
         // if resolve at first, the card items would not redraw at `cache mode`.
@@ -121,17 +161,10 @@ export default function () {
 
     return app.store.find(this.type, params).then((results) => {
       // Store results in LRU cache for both pagination and LoadMore modes
-      if (this.options.cacheDiscussions) {
-        const cacheKey = JSON.stringify({
-          page,
-          include: reqParams['include'],
-          filter: reqParams['filter'],
-          sort: reqParams['sort']
-        });
-
-        if (app.cache && app.cache.pagination) {
-          app.cache.pagination.set(cacheKey, results);
-        }
+      if (this.options.cacheDiscussions && app.cache && app.cache.pagination) {
+        app.cache.pagination.set(cacheKey, results);
+        // Preload next page
+        this.preloadNextPage(page, reqParams, results);
       }
 
       return results;
