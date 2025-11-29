@@ -7,6 +7,7 @@ import DiscussionControls from 'flarum/forum/utils/DiscussionControls';
 import addUserPreference from './addUserPreference';
 import overrideDiscussionListState from './overrideDiscussionListState';
 import overrideDiscussionList from './overrideDiscussionList';
+import overrideDiscussionPage from './overrideDiscussionPage';
 import LRUCache from './utils/LRUCache';
 
 
@@ -18,6 +19,7 @@ app.initializers.add('foskym/flarum-pagination', () => {
   addUserPreference();
   overrideDiscussionListState();
   overrideDiscussionList();
+  overrideDiscussionPage();
 
   extend(DiscussionControls, 'deleteAction', function () {
     if (!this.usePaginationMode) {
