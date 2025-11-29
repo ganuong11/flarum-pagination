@@ -34,9 +34,9 @@ export default function () {
 
     this.isRefreshing = true;
 
-    // Clear LRU cache on explicit refresh
-    if (app.cache && app.cache.pagination) {
-      app.cache.pagination.clear();
+    // Clear discussion cache on explicit refresh
+    if (app.cache && app.cache.discussions) {
+      app.cache.discussions.clear();
     }
 
     this.clear();
@@ -74,7 +74,7 @@ export default function () {
     const nextCacheKey = this.createCacheKey(nextPage, reqParams);
 
     // Only preload if not already cached
-    if (app.cache && app.cache.pagination && !app.cache.pagination.has(nextCacheKey)) {
+    if (app.cache && app.cache.discussions && !app.cache.discussions.has(nextCacheKey)) {
       const include = Array.isArray(reqParams.include) ? reqParams.include.join(',') : reqParams.include;
       const nextOffset = this.options.perPage * (nextPage - 1);
       const nextParams = {
@@ -89,8 +89,8 @@ export default function () {
 
       // Preload in background without blocking
       app.store.find(this.type, nextParams).then((nextResults) => {
-        if (app.cache && app.cache.pagination) {
-          app.cache.pagination.set(nextCacheKey, nextResults);
+        if (app.cache && app.cache.discussions) {
+          app.cache.discussions.set(nextCacheKey, nextResults);
         }
       }).catch(() => {
         // Silently ignore preload errors
@@ -110,9 +110,9 @@ export default function () {
       this.isRefreshing = false;
       this.totalDiscussionCount = Stream(preloadedDiscussions.payload.jsonapi.totalResultsCount);
 
-      // Cache preloaded discussions in LRU cache
-      if (this.options.cacheDiscussions && app.cache && app.cache.pagination) {
-        app.cache.pagination.set(cacheKey, preloadedDiscussions);
+      // Cache preloaded discussions in discussions cache
+      if (this.options.cacheDiscussions && app.cache && app.cache.discussions) {
+        app.cache.discussions.set(cacheKey, preloadedDiscussions);
         // Preload next page
         this.preloadNextPage(page, reqParams, preloadedDiscussions);
       }
@@ -120,11 +120,11 @@ export default function () {
       return Promise.resolve(preloadedDiscussions);
     }
 
-    // Use LRU cache when caching is enabled (for both pagination and LoadMore modes)
+    // Use discussions cache when caching is enabled (for both pagination and LoadMore modes)
     if (!this.isRefreshing && this.options.cacheDiscussions) {
-      // Check if page exists in LRU cache
-      if (app.cache && app.cache.pagination && app.cache.pagination.has(cacheKey)) {
-        const cachedData = app.cache.pagination.get(cacheKey);
+      // Check if page exists in discussions cache
+      if (app.cache && app.cache.discussions && app.cache.discussions.has(cacheKey)) {
+        const cachedData = app.cache.discussions.get(cacheKey);
 
         // Preload next page even when returning cached data
         this.preloadNextPage(page, reqParams, cachedData);
@@ -160,9 +160,9 @@ export default function () {
     };
 
     return app.store.find(this.type, params).then((results) => {
-      // Store results in LRU cache for both pagination and LoadMore modes
-      if (this.options.cacheDiscussions && app.cache && app.cache.pagination) {
-        app.cache.pagination.set(cacheKey, results);
+      // Store results in discussions cache for both pagination and LoadMore modes
+      if (this.options.cacheDiscussions && app.cache && app.cache.discussions) {
+        app.cache.discussions.set(cacheKey, results);
         // Preload next page
         this.preloadNextPage(page, reqParams, results);
       }
@@ -328,9 +328,9 @@ export default function () {
       return original(discussion);
     }
 
-    // Clear LRU cache when discussion is added
-    if (app.cache && app.cache.pagination) {
-      app.cache.pagination.clear();
+    // Clear discussion cache when discussion is added
+    if (app.cache && app.cache.discussions) {
+      app.cache.discussions.clear();
     }
 
     return original(discussion);
@@ -341,18 +341,18 @@ export default function () {
       return original(discussion);
     }
 
-    // Clear LRU cache when discussion is deleted
-    if (app.cache && app.cache.pagination) {
-      app.cache.pagination.clear();
+    // Clear discussion cache when discussion is deleted
+    if (app.cache && app.cache.discussions) {
+      app.cache.discussions.clear();
     }
 
     return original(discussion);
   });
 
   override(DiscussionListState.prototype, 'clear', function (original) {
-    // Clear LRU cache when discussion list is cleared
-    if (app.cache && app.cache.pagination) {
-      app.cache.pagination.clear();
+    // Clear discussion cache when discussion list is cleared
+    if (app.cache && app.cache.discussions) {
+      app.cache.discussions.clear();
     }
 
     return original();
