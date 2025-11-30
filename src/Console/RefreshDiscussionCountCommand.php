@@ -15,6 +15,7 @@ use FoskyM\Pagination\Cache\DiscussionCountCache;
 use Flarum\Discussion\Discussion;
 use Flarum\Tags\Tag;
 use Illuminate\Console\Command;
+use Illuminate\Database\Capsule\Manager as DB;
 
 class RefreshDiscussionCountCommand extends Command
 {
@@ -65,13 +66,32 @@ class RefreshDiscussionCountCommand extends Command
     {
         $this->info('Refreshing main discussion count (no filters)...');
         
-        $queryParams = ['type' => 'filter', 'filters' => [], 'sort' => []];
+        // Build query params that match what Filter.php uses
+        $query = Discussion::query();
+        $sql = $query->toSql();
+        $sql = preg_replace('/\s+limit\s+\d+/i', '', $sql);
+        $sql = preg_replace('/\s+offset\s+\d+/i', '', $sql);
+        $bindings = $query->getBindings();
+        
+        $queryParams = [
+            'type' => 'filter',
+            'sql' => $sql,
+            'bindings' => $bindings,
+        ];
+        
+        // Show cache key for debugging
+        ksort($queryParams);
+        $serialized = json_encode($queryParams);
+        $hash = md5($serialized);
+        $cacheKey = 'foskym-pagination.discussionCount.' . $hash;
+        
+        $this->line("<fg=gray>Cache key: {$cacheKey}</>");
+        $this->line("<fg=gray>Hash: {$hash}</>");
         
         // Get the count from before refresh (if exists)
         $oldCount = null;
         $age = $this->countCache->getAge($queryParams);
         if ($this->countCache->exists($queryParams)) {
-            $cacheKey = 'foskym-pagination.discussionCount.' . md5(json_encode($queryParams));
             $oldCount = app('cache')->get($cacheKey);
         }
 
@@ -79,6 +99,10 @@ class RefreshDiscussionCountCommand extends Command
         $count = $this->countCache->refresh($queryParams, function () {
             return Discussion::query()->count();
         });
+
+        // Verify cache was written
+        $verifyCount = app('cache')->get($cacheKey);
+        $this->line("<fg=gray>Verified cache value: {$verifyCount}</>");
 
         $this->info("✓ Cache refreshed successfully!");
         $this->line("");
@@ -99,7 +123,18 @@ class RefreshDiscussionCountCommand extends Command
         $this->line("");
 
         // Refresh main count
-        $mainParams = ['type' => 'filter', 'filters' => [], 'sort' => []];
+        $mainQuery = Discussion::query();
+        $mainSql = $mainQuery->toSql();
+        $mainSql = preg_replace('/\s+limit\s+\d+/i', '', $mainSql);
+        $mainSql = preg_replace('/\s+offset\s+\d+/i', '', $mainSql);
+        $mainBindings = $mainQuery->getBindings();
+        
+        $mainParams = [
+            'type' => 'filter',
+            'sql' => $mainSql,
+            'bindings' => $mainBindings,
+        ];
+        
         $mainCount = $this->countCache->refresh($mainParams, function () {
             return Discussion::query()->count();
         });
@@ -114,10 +149,16 @@ class RefreshDiscussionCountCommand extends Command
                 $this->info("Refreshing tag-specific counts...");
                 
                 foreach ($tags as $tag) {
+                    $tagQuery = $tag->discussions()->getQuery();
+                    $tagSql = $tagQuery->toSql();
+                    $tagSql = preg_replace('/\s+limit\s+\d+/i', '', $tagSql);
+                    $tagSql = preg_replace('/\s+offset\s+\d+/i', '', $tagSql);
+                    $tagBindings = $tagQuery->getBindings();
+                    
                     $tagParams = [
                         'type' => 'filter',
-                        'filters' => ['tag' => $tag->slug],
-                        'sort' => []
+                        'sql' => $tagSql,
+                        'bindings' => $tagBindings,
                     ];
                     
                     $tagCount = $this->countCache->refresh($tagParams, function () use ($tag) {
@@ -163,11 +204,19 @@ class RefreshDiscussionCountCommand extends Command
             return;
         }
 
-        $this->line("<fg=cyan>Cached Counts:</> (<fg=yellow>" . count($cacheKeys) . "</> entries)");
+        // Filter out .time keys for display count
+        $countKeys = array_filter($cacheKeys, function($key) {
+            return strpos($key, '.time') === false;
+        });
+        
+        $this->line("<fg=cyan>Cached Counts:</> (<fg=yellow>" . count($countKeys) . "</> entries)");
         $this->line("");
 
         $now = time();
         $totalCacheSize = 0;
+        
+        // Build a map of cache keys to descriptions
+        $keyDescriptions = $this->buildCacheKeyDescriptions($prefix);
 
         foreach ($cacheKeys as $cacheKey) {
             if (strpos($cacheKey, '.time') !== false) {
@@ -191,7 +240,10 @@ class RefreshDiscussionCountCommand extends Command
             $ageStr = $this->formatAge($age);
             $remainingStr = $this->formatAge($remainingTTL);
 
-            $this->line("  <fg=yellow>Hash:</> {$hash}");
+            // Show description if available
+            $description = $keyDescriptions[$cacheKey] ?? 'Unknown query';
+            $this->line("  <fg=cyan>{$description}</>");
+            $this->line("    Hash: <fg=yellow>{$hash}</>");
             $this->line("    Count: <fg=cyan>{$count}</> discussions");
             $this->line("    Status: {$status}");
             $this->line("    Age: {$ageStr}");
@@ -232,48 +284,115 @@ class RefreshDiscussionCountCommand extends Command
             $redis = $store->getRedis();
             $keys = $redis->keys($prefix . '*');
         } elseif (method_exists($store, 'getDirectory')) {
-            // File cache
+            // File cache - check for known cache keys
             $directory = $store->getDirectory();
-            $files = glob($directory . '/*');
-            foreach ($files as $file) {
-                // Skip directories
-                if (!is_file($file)) {
-                    continue;
-                }
-                
-                $key = basename($file);
-                // File cache keys are hashed, so we need to check the actual content
-                $content = @file_get_contents($file);
-                if ($content === false) {
-                    continue;
-                }
-                
-                if (strpos($content, $prefix) !== false) {
-                    // Try to extract the actual key from the file
-                    $data = @unserialize($content);
-                    if (is_array($data) && isset($data['key']) && strpos($data['key'], $prefix) === 0) {
-                        $keys[] = $data['key'];
+            $this->line("<fg=gray>Scanning file cache directory: {$directory}</>");
+            
+            // Check main list cache
+            $testQuery = Discussion::query();
+            $testSql = $testQuery->toSql();
+            $testSql = preg_replace('/\s+limit\s+\d+/i', '', $testSql);
+            $testSql = preg_replace('/\s+offset\s+\d+/i', '', $testSql);
+            $testBindings = $testQuery->getBindings();
+            
+            $testParams = [
+                'type' => 'filter',
+                'sql' => $testSql,
+                'bindings' => $testBindings,
+            ];
+            ksort($testParams);
+            $testHash = md5(json_encode($testParams));
+            $testKey = $prefix . $testHash;
+            
+            if ($cache->has($testKey)) {
+                $keys[] = $testKey;
+            }
+            if ($cache->has($testKey . '.time')) {
+                $keys[] = $testKey . '.time';
+            }
+            
+            // Check tag-specific caches if tags extension exists
+            if (class_exists(Tag::class)) {
+                $tags = Tag::query()->get();
+                foreach ($tags as $tag) {
+                    $tagQuery = $tag->discussions()->getQuery();
+                    $tagSql = $tagQuery->toSql();
+                    $tagSql = preg_replace('/\s+limit\s+\d+/i', '', $tagSql);
+                    $tagSql = preg_replace('/\s+offset\s+\d+/i', '', $tagSql);
+                    $tagBindings = $tagQuery->getBindings();
+                    
+                    $tagParams = [
+                        'type' => 'filter',
+                        'sql' => $tagSql,
+                        'bindings' => $tagBindings,
+                    ];
+                    ksort($tagParams);
+                    $tagHash = md5(json_encode($tagParams));
+                    $tagKey = $prefix . $tagHash;
+                    
+                    if ($cache->has($tagKey)) {
+                        $keys[] = $tagKey;
+                    }
+                    if ($cache->has($tagKey . '.time')) {
+                        $keys[] = $tagKey . '.time';
                     }
                 }
             }
+            
+            $this->line("<fg=gray>Found " . count(array_filter($keys, function($k) { return strpos($k, '.time') === false; })) . " cache entries</>");
         } else {
             // Fallback: try to get known keys
             $this->warn('⚠ Unable to list cache keys automatically for this cache driver.');
-            $this->line('Attempting to check common cache patterns...');
-            
-            // Try common patterns
-            $testKeys = [
-                $prefix . md5(json_encode(['type' => 'filter', 'sql' => '', 'bindings' => []])),
-            ];
-            
-            foreach ($testKeys as $key) {
-                if ($cache->has($key)) {
-                    $keys[] = $key;
-                }
-            }
+            $this->line('Cache store type: ' . get_class($store));
         }
 
-        return $keys;
+        return array_unique($keys);
+    }
+    
+    protected function buildCacheKeyDescriptions(string $prefix): array
+    {
+        $descriptions = [];
+        
+        // Main list
+        $mainQuery = Discussion::query();
+        $mainSql = $mainQuery->toSql();
+        $mainSql = preg_replace('/\s+limit\s+\d+/i', '', $mainSql);
+        $mainSql = preg_replace('/\s+offset\s+\d+/i', '', $mainSql);
+        $mainBindings = $mainQuery->getBindings();
+        
+        $mainParams = [
+            'type' => 'filter',
+            'sql' => $mainSql,
+            'bindings' => $mainBindings,
+        ];
+        ksort($mainParams);
+        $mainHash = md5(json_encode($mainParams));
+        $mainKey = $prefix . $mainHash;
+        $descriptions[$mainKey] = 'Main Discussion List';
+        
+        // Tag-specific
+        if (class_exists(Tag::class)) {
+            $tags = Tag::query()->get();
+            foreach ($tags as $tag) {
+                $tagQuery = $tag->discussions()->getQuery();
+                $tagSql = $tagQuery->toSql();
+                $tagSql = preg_replace('/\s+limit\s+\d+/i', '', $tagSql);
+                $tagSql = preg_replace('/\s+offset\s+\d+/i', '', $tagSql);
+                $tagBindings = $tagQuery->getBindings();
+                
+                $tagParams = [
+                    'type' => 'filter',
+                    'sql' => $tagSql,
+                    'bindings' => $tagBindings,
+                ];
+                ksort($tagParams);
+                $tagHash = md5(json_encode($tagParams));
+                $tagKey = $prefix . $tagHash;
+                $descriptions[$tagKey] = "Tag: {$tag->name} ({$tag->slug})";
+            }
+        }
+        
+        return $descriptions;
     }
     
     protected function formatAge(?int $seconds): string
