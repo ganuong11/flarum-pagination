@@ -1,6 +1,6 @@
 {
   "name": "@foskym/flarum-pagination",
-  "version": "1.2.0",
+  "version": "0.3.1",
   "private": true,
   "dependencies": {},
   "devDependencies": {
