@@ -27,20 +27,29 @@ class Filter
 
     public function __invoke(FilterState $filter, QueryCriteria $queryCriteria)
     {
-        $count = $this->countCache->get(function () use ($filter) {
-            $query = $filter->getQuery();
-            $query = clone $query;
+        // Get the actual query to generate a unique cache key based on the SQL
+        $query = $filter->getQuery();
+        $clonedQuery = clone $query;
+        
+        // Get SQL without limit/offset for cache key
+        $sql = $clonedQuery->toSql();
+        $sql = preg_replace('/\s+limit\s+\d+/i', '', $sql);
+        $sql = preg_replace('/\s+offset\s+\d+/i', '', $sql);
+        $bindings = $clonedQuery->getBindings();
+        
+        // Create unique cache key based on the actual SQL query
+        $queryParams = [
+            'type' => 'filter',
+            'sql' => $sql,
+            'bindings' => $bindings,
+        ];
 
-            $sql = $query->toSql();
-            $sql = preg_replace('/\s+limit\s+\d+/i', '', $sql);
-            $sql = preg_replace('/\s+offset\s+\d+/i', '', $sql);
-            $bindings = $query->getBindings();
-            $sql = str_replace('?', "'%s'", $sql);
-            $sql = vsprintf($sql, $bindings);
-
-            $query = DB::table(DB::raw("($sql) as t"));
-
-            return $query->count();
+        $count = $this->countCache->get($queryParams, function () use ($sql, $bindings) {
+            $boundSql = str_replace('?', "'%s'", $sql);
+            $boundSql = vsprintf($boundSql, $bindings);
+            
+            $countQuery = DB::table(DB::raw("($boundSql) as t"));
+            return $countQuery->count();
         });
 
         $_REQUEST['totalResultsCount'] = $count;

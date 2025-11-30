@@ -16,7 +16,7 @@ foskym-pagination:
         cacheDiscussions: 缓存主题帖列表，以减少服务器负担
         cacheDiscussions-Help: 仅适用于分页模式，下拉式模式不受影响。最好配合实时通知类插件使用。
         countCacheTTL: 总讨论数缓存有效期（秒）
-        countCacheTTL-Help: '缓存生存时间（秒）。设置为 0 禁用缓存，每次请求都重新计算。推荐：300（5分钟）。使用命令 "php flarum pagination:refresh-count" 手动刷新缓存。'
+        countCacheTTL-Help: '每个唯一查询（标签、过滤器、搜索）的缓存生存时间（秒）。设置为 0 禁用缓存。推荐：300（5分钟）。命令："php flarum pagination:refresh-count"（主列表），"php flarum pagination:refresh-count --all"（所有查询），"php flarum pagination:refresh-count --clear"（清除全部）。'
 
   forum:
     user:
