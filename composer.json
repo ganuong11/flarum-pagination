@@ -1,7 +1,7 @@
 {
     "name": "foskym/flarum-pagination",
     "description": "A flarum pagination extension.",
-    "version": "0.3.1",
+    "version": "dev-main",
     "keywords": [
         "flarum",
         "extension",
