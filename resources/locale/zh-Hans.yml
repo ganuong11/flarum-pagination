@@ -2,12 +2,12 @@ foskym-pagination:
   admin:
     settings:
       pagination:
-        canUserPref: 允许用户自行设置“主题帖列表”的加载模式
+        canUserPref: 允许用户自行设置"主题帖列表"的加载模式
         paginationOnLoading: 论坛启用分页加载模式
         paginationOnLoading-Help: '分页模式将同时应用于 论坛主页 与 用户个人页 内的"主题帖列表"'
         paginationPosition: 分页导航条在页面中的位置
-        perPage: '分页式: 单页”主题贴列表“的容量(1-50)'
-        perLoadMore: '下拉式: 单次”加载更多“的获取量(1-50)'
+        perPage: '分页式: 单页"主题贴列表"的容量(1-50)'
+        perLoadMore: '下拉式: 单次"加载更多"的获取量(1-50)'
         perIndexInit: '下拉式: 列表初次加载时的获取量(1-50)'
         position:
           above: 顶端
@@ -15,6 +15,8 @@ foskym-pagination:
           both: 两端
         cacheDiscussions: 缓存主题帖列表，以减少服务器负担
         cacheDiscussions-Help: 仅适用于分页模式，下拉式模式不受影响。最好配合实时通知类插件使用。
+        countCacheTTL: 总讨论数缓存有效期（秒）
+        countCacheTTL-Help: '缓存生存时间（秒）。设置为 0 禁用缓存，每次请求都重新计算。推荐：300（5分钟）。使用命令 "php flarum pagination:refresh-count" 手动刷新缓存。'
 
   forum:
     user:

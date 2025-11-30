@@ -17,6 +17,7 @@ use Flarum\Api\Controller\ListDiscussionsController;
 use Flarum\Filter\AbstractFilterer;
 use Flarum\Discussion\Filter\DiscussionFilterer;
 use Flarum\Discussion\Search\DiscussionSearcher;
+use FoskyM\Pagination\Console\RefreshDiscussionCountCommand;
 
 return [
 
@@ -29,6 +30,9 @@ return [
         ->css(__DIR__.'/resources/less/admin.less'),
 
     new Extend\Locales(__DIR__.'/resources/locale'),
+
+    (new Extend\Console())
+        ->command(RefreshDiscussionCountCommand::class),
 
     (new Extend\Settings())
         -> serializeToForum('foskym-pagination.canUserPref', 'foskym-pagination.canUserPref', 'boolVal')
@@ -44,7 +48,8 @@ return [
         -> default('foskym-pagination.perPage', 20)
         -> default('foskym-pagination.perIndexInit', 20)
         -> default('foskym-pagination.perLoadMore', 20)
-        -> default('foskym-pagination.paginationPosition', 'under'),
+        -> default('foskym-pagination.paginationPosition', 'under')
+        -> default('foskym-pagination.countCacheTTL', 300),
 
     (new Extend\User())
         ->registerPreference('foskym-pagination.userCustom', 'boolVal', false)

@@ -20,6 +20,14 @@ app.initializers.add('foskym/flarum-pagination', () => {
       type: 'boolean',
     })
     .registerSetting({
+      label: app.translator.trans('foskym-pagination.admin.settings.pagination.countCacheTTL'),
+      help: app.translator.trans('foskym-pagination.admin.settings.pagination.countCacheTTL-Help'),
+      setting: 'foskym-pagination.countCacheTTL',
+      type: 'number',
+      min: 0,
+      placeholder: '300',
+    })
+    .registerSetting({
       label: app.translator.trans('foskym-pagination.admin.settings.pagination.paginationPosition'),
       setting: 'foskym-pagination.paginationPosition',
       options: {
