@@ -16,7 +16,7 @@ foskym-pagination:
         cacheDiscussions: Cache DiscussionList to reduce server load
         cacheDiscussions-Help: 'Only for pagination mode, LoadMore mode is not affected. It is recommended to use with real-time notification plugins.'
         countCacheTTL: Total discussion count cache TTL (seconds)
-        countCacheTTL-Help: 'Cache time-to-live in seconds for each unique query (tags, filters, search). Set to 0 to disable caching. Recommended: 300 (5 minutes). Commands: "php flarum pagination:refresh-count" (main), "php flarum pagination:refresh-count --all" (all queries), "php flarum pagination:refresh-count --clear" (clear all).'
+        countCacheTTL-Help: 'Cache time-to-live in seconds for each unique query (tags, filters, search). Set to 0 to disable caching. Recommended: 300 (5 minutes). Commands: "php flarum pagination:refresh-count --status" (view all caches), "php flarum pagination:refresh-count" (refresh main), "php flarum pagination:refresh-count --all" (refresh all), "php flarum pagination:refresh-count --clear" (clear all).'
 
   forum:
     user:
