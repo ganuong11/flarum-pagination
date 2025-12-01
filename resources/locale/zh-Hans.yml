@@ -17,6 +17,8 @@ foskym-pagination:
         cacheDiscussions-Help: 仅适用于分页模式，下拉式模式不受影响。最好配合实时通知类插件使用。
         countCacheTTL: 总讨论数缓存有效期（秒）
         countCacheTTL-Help: '每个唯一查询（标签、过滤器、搜索）的缓存生存时间（秒）。设置为 0 禁用缓存。推荐：300（5分钟）。命令："php flarum pagination:refresh-count --status"（查看所有缓存），"php flarum pagination:refresh-count"（刷新主列表），"php flarum pagination:refresh-count --all"（刷新全部），"php flarum pagination:refresh-count --clear"（清除全部）。'
+        tagCacheTTL: 标签接口缓存有效期（秒）
+        tagCacheTTL-Help: '/api/tags 接口的缓存生存时间（秒）。设置为 0 禁用缓存。推荐：600（10分钟）。命令："php flarum pagination:refresh-tags"（刷新缓存），"php flarum pagination:refresh-tags --status"（查看缓存），"php flarum pagination:refresh-tags --clear"（清除缓存）。'
 
   forum:
     user:

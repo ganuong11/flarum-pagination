@@ -18,6 +18,7 @@ use Flarum\Filter\AbstractFilterer;
 use Flarum\Discussion\Filter\DiscussionFilterer;
 use Flarum\Discussion\Search\DiscussionSearcher;
 use FoskyM\Pagination\Console\RefreshDiscussionCountCommand;
+use FoskyM\Pagination\Console\RefreshTagCacheCommand;
 
 return [
 
@@ -32,7 +33,8 @@ return [
     new Extend\Locales(__DIR__.'/resources/locale'),
 
     (new Extend\Console())
-        ->command(RefreshDiscussionCountCommand::class),
+        ->command(RefreshDiscussionCountCommand::class)
+        ->command(RefreshTagCacheCommand::class),
 
     (new Extend\Settings())
         -> serializeToForum('foskym-pagination.canUserPref', 'foskym-pagination.canUserPref', 'boolVal')
@@ -49,7 +51,8 @@ return [
         -> default('foskym-pagination.perIndexInit', 20)
         -> default('foskym-pagination.perLoadMore', 20)
         -> default('foskym-pagination.paginationPosition', 'under')
-        -> default('foskym-pagination.countCacheTTL', 300),
+        -> default('foskym-pagination.countCacheTTL', 300)
+        -> default('foskym-pagination.tagCacheTTL', 600),
 
     (new Extend\User())
         ->registerPreference('foskym-pagination.userCustom', 'boolVal', false)
@@ -66,4 +69,5 @@ return [
 
     (new Extend\Middleware('api'))
         ->add(Middleware\PaginationMiddleware::class)
+        ->add(Api\CacheTagsMiddleware::class)
 ];

@@ -28,6 +28,14 @@ app.initializers.add('foskym/flarum-pagination', () => {
       placeholder: '300',
     })
     .registerSetting({
+      label: app.translator.trans('foskym-pagination.admin.settings.pagination.tagCacheTTL'),
+      help: app.translator.trans('foskym-pagination.admin.settings.pagination.tagCacheTTL-Help'),
+      setting: 'foskym-pagination.tagCacheTTL',
+      type: 'number',
+      min: 0,
+      placeholder: '600',
+    })
+    .registerSetting({
       label: app.translator.trans('foskym-pagination.admin.settings.pagination.paginationPosition'),
       setting: 'foskym-pagination.paginationPosition',
       options: {
