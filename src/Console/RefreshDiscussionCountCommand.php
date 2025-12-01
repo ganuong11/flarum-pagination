@@ -8,14 +8,14 @@
  * For the full copyright and license information, please view the LICENSE.md
  * file that was distributed with this source code.
  */
-
+//# You can add this to a cron job for regular updates
+//0 */5 * * * cd /path/to/flarum && php flarum pagination:refresh-count --all
 namespace FoskyM\Pagination\Console;
 
 use FoskyM\Pagination\Cache\DiscussionCountCache;
 use Flarum\Discussion\Discussion;
 use Flarum\Tags\Tag;
 use Illuminate\Console\Command;
-use Illuminate\Database\Capsule\Manager as DB;
 
 class RefreshDiscussionCountCommand extends Command
 {
@@ -282,7 +282,18 @@ class RefreshDiscussionCountCommand extends Command
         } elseif (method_exists($store, 'getRedis')) {
             // Redis
             $redis = $store->getRedis();
-            $keys = $redis->keys($prefix . '*');
+            $connection = $redis->connection();
+            $rawKeys = $connection->keys($prefix . '*');
+            
+            // Redis may return keys with cache prefix, need to handle both cases
+            foreach ($rawKeys as $rawKey) {
+                // Remove Laravel cache prefix if exists
+                if (is_string($rawKey)) {
+                    $keys[] = $rawKey;
+                }
+            }
+            
+            $this->line("<fg=gray>Found " . count(array_filter($keys, function($k) { return strpos($k, '.time') === false; })) . " cache entries in Redis</>");
         } elseif (method_exists($store, 'getDirectory')) {
             // File cache - check for known cache keys
             $directory = $store->getDirectory();

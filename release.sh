@@ -5,7 +5,7 @@ VERSION=$1
 
 if [ "$VERSION" = "zip" ]; then
   # Create zip file containing specified files and directories
-  zip -r flarum-pagination.zip \
+  zip --exclude="js/dist/*.map" -r flarum-pagination.zip \
     js/dist \
     src \
     admin.js \

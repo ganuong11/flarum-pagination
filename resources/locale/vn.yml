@@ -1,0 +1,26 @@
+foskym-pagination:
+  admin:
+    settings:
+      pagination:
+        canUserPref: Cho phép người dùng thiết lập chế độ tải danh sách thảo luận
+        paginationOnLoading: Bật chế độ phân trang
+        paginationOnLoading-Help: 'Chế độ phân trang sẽ được áp dụng cho cả trang chủ diễn đàn và trang cá nhân của người dùng'
+        paginationPosition: Chọn vị trí của thanh điều hướng phân trang
+        perPage: "Chế độ phân trang: Số lượng thảo luận trên mỗi trang (1-50)"
+        perLoadMore: 'Chế độ tải thêm: Số lượng thảo luận mỗi lần tải thêm (1-50)'
+        perIndexInit: 'Chế độ tải thêm: Số lượng thảo luận trong trang đầu tiên (1-50)'
+        position:
+          above: Bên trên
+          under: Bên dưới
+          both: Cả hai
+        cacheDiscussions: Lưu cache danh sách thảo luận để giảm tải máy chủ
+        cacheDiscussions-Help: 'Chỉ dành cho chế độ phân trang, chế độ tải thêm không bị ảnh hưởng. Khuyến nghị sử dụng với các plugin thông báo thời gian thực.'
+        countCacheTTL: Thời gian tồn tại cache tổng số thảo luận (giây)
+        countCacheTTL-Help: 'Thời gian tồn tại cache tính bằng giây cho mỗi truy vấn duy nhất (thẻ, bộ lọc, tìm kiếm). Đặt là 0 để tắt cache. Khuyến nghị: 300 (5 phút). Lệnh: "php flarum pagination:refresh-count --status" (xem tất cả cache), "php flarum pagination:refresh-count" (làm mới chính), "php flarum pagination:refresh-count --all" (làm mới tất cả), "php flarum pagination:refresh-count --clear" (xóa tất cả).'
+
+  forum:
+    user:
+      settings:
+        head: Danh sách thảo luận - Chế độ tải
+        userCustom: Bật tùy chỉnh cá nhân (Khi tắt, tải theo chế độ cài đặt diễn đàn)
+        userPaginationOnLoading: Bật chế độ phân trang
