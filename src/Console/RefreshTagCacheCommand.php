@@ -9,6 +9,8 @@
  * file that was distributed with this source code.
  */
 
+//crontab -e
+# Add: */10 * * * * cd /path/to/flarum && php flarum pagination:refresh-tags
 namespace FoskyM\Pagination\Console;
 
 use FoskyM\Pagination\Cache\TagCache;
@@ -210,6 +212,16 @@ class RefreshTagCacheCommand extends Command
 
             $decodedData = json_decode($data, true);
             $tagCount = isset($decodedData['data']) ? count($decodedData['data']) : 0;
+            
+            // Extract tag names from cached data
+            $tagNames = [];
+            if (isset($decodedData['data']) && is_array($decodedData['data'])) {
+                foreach ($decodedData['data'] as $tagData) {
+                    if (isset($tagData['attributes']['name'])) {
+                        $tagNames[] = $tagData['attributes']['name'];
+                    }
+                }
+            }
 
             $hash = str_replace($prefix, '', $cacheKey);
             $age = $cachedTime ? ($now - $cachedTime) : null;
@@ -223,6 +235,12 @@ class RefreshTagCacheCommand extends Command
             $this->line("  <fg=cyan>Tags API Response</>");
             $this->line("    Hash: <fg=yellow>{$hash}</>");
             $this->line("    Total tags: <fg=cyan>{$tagCount}</>");
+            
+            // Display tag names
+            if (!empty($tagNames)) {
+                $this->line("    Tags: <fg=green>" . implode('</>, <fg=green>', $tagNames) . "</>");
+            }
+            
             $this->line("    Status: {$status}");
             $this->line("    Age: {$ageStr}");
             
